@@ -24,7 +24,20 @@
 
     <!-- 入力・修正画面 -->
     <section id="screen-edit" class="screen" aria-labelledby="edit-heading" hidden>
-      <h2 id="edit-heading" class="screen-title" tabindex="-1">盤面を入力</h2>
+      <!-- 画像から読み取る -->
+      <section class="source-card" aria-labelledby="source-heading">
+        <h2 id="source-heading" class="source-title">画像から読み取る</h2>
+        <div class="source-actions">
+          <button type="button" id="btn-pick-image" class="btn btn-primary">画像を選ぶ</button>
+          <input type="file" id="file-input" accept="image/*" class="visually-hidden" tabindex="-1" aria-hidden="true">
+        </div>
+        <p class="help help-pointer">スクリーンショットは<kbd>Ctrl</kbd>+<kbd>V</kbd>(Mac は<kbd>⌘</kbd>+<kbd>V</kbd>)で貼り付けるか、画面にドラッグ&ドロップしても読み込めます。</p>
+        <p class="help help-touch">スクリーンショットや写真を選んでください。</p>
+        <p id="cv-status" class="cv-status" role="status"></p>
+        <div id="image-status" class="status" role="status" aria-live="polite"></div>
+      </section>
+
+      <h2 id="edit-heading" class="screen-title" tabindex="-1">手入力</h2>
       <p class="help help-pointer">
         マスをクリックして数字を入力します。矢印キーで移動、<kbd>1</kbd>〜<kbd>9</kbd>で入力、<kbd>0</kbd>・<kbd>Delete</kbd>・<kbd>Backspace</kbd>で消去。
         <kbd>Ctrl</kbd>+<kbd>Z</kbd>/<kbd>Y</kbd>で元に戻す・やり直し、<kbd>Ctrl</kbd>+<kbd>Enter</kbd>で解く。
@@ -60,6 +73,44 @@
       </form>
     </section>
 
+    <!-- 画像の読み取り結果の確認・修正画面 -->
+    <section id="screen-review" class="screen screen-review" aria-labelledby="review-heading" hidden>
+      <div class="screen-head">
+        <button type="button" id="btn-review-back" class="btn">← 戻る</button>
+        <h2 id="review-heading" class="screen-title" tabindex="-1">読み取り結果の確認</h2>
+      </div>
+      <div class="review-layout">
+        <div class="review-image">
+          <div id="review-detect-status" class="status" role="status" aria-live="polite"></div>
+          <div id="corner-editor" class="corner-editor-wrap"></div>
+          <p class="help-small">緑の枠が盤面の外枠に合うように、角の丸をドラッグしてください(角を選んで矢印キーでも動かせます)。指を離すと読み直します。</p>
+          <div class="toolbar" role="toolbar" aria-label="4隅の操作">
+            <button type="button" id="btn-redetect" class="btn">自動検出をやり直す</button>
+            <button type="button" id="btn-full-image" class="btn">画像全体にする</button>
+          </div>
+          <details class="warp-preview-box">
+            <summary>補正後の盤面を見る</summary>
+            <canvas id="warp-preview" class="warp-preview" width="450" height="450" aria-label="射影変換で正方形に補正した盤面"></canvas>
+          </details>
+        </div>
+        <div class="review-board">
+          <div class="toolbar" role="toolbar" aria-label="盤面の編集操作">
+            <button type="button" id="btn-review-undo" class="btn" disabled>元に戻す</button>
+            <button type="button" id="btn-review-redo" class="btn" disabled>やり直し</button>
+            <button type="button" id="btn-review-clear" class="btn">全消去</button>
+          </div>
+          <div id="review-board" class="board-wrap"></div>
+          <div class="board-meta"><span id="review-givens">ヒント: 0個</span></div>
+          <div id="review-status" class="status" role="status" aria-live="polite"></div>
+          <div class="dock">
+            <div id="review-numpad"></div>
+            <button type="button" id="btn-review-solve" class="btn btn-primary btn-solve">解く</button>
+          </div>
+        </div>
+      </div>
+      <section id="debug-panel" class="debug-panel" aria-label="デバッグ情報" hidden></section>
+    </section>
+
     <!-- 結果画面 -->
     <section id="screen-result" class="screen" aria-labelledby="result-heading" hidden>
       <h2 id="result-heading" class="screen-title" tabindex="-1">答え</h2>
@@ -78,6 +129,8 @@
   </main>
 
   <div id="toasts" class="toasts" aria-live="polite"></div>
+  <div id="drop-overlay" class="drop-overlay" hidden><p>ここにドロップして画像を読み込む</p></div>
+  <div id="busy" class="busy" role="status" aria-live="polite" hidden><span class="spinner" aria-hidden="true"></span><span id="busy-text"></span></div>
 
   <!-- スクリプトが動かない環境向けの案内 -->
   <script>

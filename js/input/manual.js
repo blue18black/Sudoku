@@ -71,6 +71,16 @@ export class BoardEditor {
     }
   }
 
+  /** 盤面を置き換え、Undo の履歴も消す(新しい画像を読み込んだときなど) */
+  reset(grid, { lowConfidence = [] } = {}) {
+    this.values = normalizeGrid(grid);
+    this.low = new Set([...lowConfidence].filter((i) => i >= 0 && i < 81));
+    this.undoStack = [];
+    this.redoStack = [];
+    this.selected = 0;
+    this._refresh();
+  }
+
   /** 1マスに数字を入れる(0 で消去)。黄色の「要確認」も解除する */
   setCell(i, v) {
     if (!(i >= 0 && i < 81) || !(v >= 0 && v <= 9)) return;
