@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="数独の盤面を入力するとすぐに解いて表示します。データは端末内で処理され、外部に送信されません。">
+  <title>数独ソルバー</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231a56db'/%3E%3Cpath d='M11 4v24M21 4v24M4 11h24M4 21h24' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">本文へ移動</a>
+
+  <header class="app-header">
+    <h1 class="app-title">数独ソルバー</h1>
+    <p class="app-privacy">入力した盤面や画像はすべて端末内で処理され、外部には送信されません。</p>
+  </header>
+
+  <main id="main" class="app-main">
+    <div id="boot-message" class="notice" role="status">読み込み中…</div>
+    <noscript><p class="notice notice-error">このアプリを使うには JavaScript を有効にしてください。</p></noscript>
+
+    <!-- 入力・修正画面 -->
+    <section id="screen-edit" class="screen" aria-labelledby="edit-heading" hidden>
+      <h2 id="edit-heading" class="screen-title" tabindex="-1">盤面を入力</h2>
+      <p class="help help-pointer">
+        マスをクリックして数字を入力します。矢印キーで移動、<kbd>1</kbd>〜<kbd>9</kbd>で入力、<kbd>0</kbd>・<kbd>Delete</kbd>・<kbd>Backspace</kbd>で消去。
+        <kbd>Ctrl</kbd>+<kbd>Z</kbd>/<kbd>Y</kbd>で元に戻す・やり直し、<kbd>Ctrl</kbd>+<kbd>Enter</kbd>で解く。
+        81文字の盤面テキストはページのどこでも<kbd>Ctrl</kbd>+<kbd>V</kbd>で貼り付けられます。
+      </p>
+      <p class="help help-touch">マスをタップして、下の数字パッドで入力します。</p>
+
+      <div class="toolbar" role="toolbar" aria-label="編集操作">
+        <button type="button" id="btn-undo" class="btn" disabled>元に戻す</button>
+        <button type="button" id="btn-redo" class="btn" disabled>やり直し</button>
+        <button type="button" id="btn-clear" class="btn">全消去</button>
+        <button type="button" id="btn-copy" class="btn">コピー</button>
+        <button type="button" id="btn-paste" class="btn">貼り付け</button>
+      </div>
+
+      <div id="edit-board" class="board-wrap"></div>
+      <div class="board-meta"><span id="givens-count">ヒント: 0個</span></div>
+      <div id="edit-status" class="status" role="status" aria-live="polite"></div>
+
+      <div class="dock">
+        <div id="numpad"></div>
+        <button type="button" id="btn-solve" class="btn btn-primary btn-solve">解く</button>
+      </div>
+
+      <form id="text-form" class="text-io" autocomplete="off">
+        <label for="text-input" class="text-io-label">81文字の盤面テキスト(数字1〜9、空きマスは 0 か .)</label>
+        <div class="text-io-row">
+          <input id="text-input" type="text" inputmode="numeric" spellcheck="false"
+                 placeholder="530070000600195000…" aria-describedby="text-io-help">
+          <button type="submit" class="btn">読み込む</button>
+        </div>
+        <p id="text-io-help" class="help-small">改行・空白・全角数字・罫線(| + -)入りのテキストも読み込めます。</p>
+      </form>
+    </section>
+
+    <!-- 結果画面 -->
+    <section id="screen-result" class="screen" aria-labelledby="result-heading" hidden>
+      <h2 id="result-heading" class="screen-title" tabindex="-1">答え</h2>
+      <div id="result-note" class="status" role="status" aria-live="polite"></div>
+      <div id="result-board" class="board-wrap"></div>
+      <p class="legend">
+        <span class="legend-item"><span class="legend-swatch legend-given">5</span>問題の数字</span>
+        <span class="legend-item"><span class="legend-swatch legend-solved">5</span>答え</span>
+      </p>
+      <p id="result-timing" class="timing"></p>
+      <div class="actions">
+        <button type="button" id="btn-back" class="btn">← 戻って修正</button>
+        <button type="button" id="btn-copy-solution" class="btn">答えをコピー</button>
+      </div>
+    </section>
+  </main>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <!-- スクリプトが動かない環境向けの案内 -->
+  <script>
+    (function () {
+      function show(msg) {
+        var m = document.getElementById('boot-message');
+        if (m) { m.className = 'notice notice-error'; m.textContent = msg; m.hidden = false; }
+      }
+      if (location.protocol === 'file:') {
+        show('ファイルを直接開いた場合は動作しません。ローカルサーバー経由で開いてください(README.md を参照)。');
+        return;
+      }
+      setTimeout(function () {
+        if (!window.__sudokuBooted) {
+          show('スクリプトを読み込めませんでした。ページを再読み込みするか、最新のブラウザでお試しください。');
+        }
+      }, 8000);
+    })();
+  </script>
+</body>
+</html>

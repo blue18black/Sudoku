@@ -1,0 +1,406 @@
+/* ===== 基本 ===== */
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --text: #1b1d21;
+  --muted: #5d6470;
+  --border: #d4d8de;
+  --line: #a3a9b3;
+  --line-strong: #1b1d21;
+  --given: #111318;
+  --solved: #1a56db;
+  --user: #6b3fb8;
+  --selected-bg: #c7dcff;
+  --peer-bg: #ebf1fa;
+  --same-bg: #d7e5fb;
+  --conflict-bg: #fdd8d6;
+  --conflict: #c5221f;
+  --low-bg: #fff1a8;
+  --primary: #1a56db;
+  --primary-hover: #1546b3;
+  --primary-text: #ffffff;
+  --info-bg: #e8f0fe;
+  --success-bg: #e6f4ea;
+  --warning-bg: #fef7e0;
+  --error-bg: #fce8e6;
+  --radius: 10px;
+  --board-size: min(94vw, 540px);
+  --focus: #f59e0b;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121418;
+    --surface: #1c1f25;
+    --text: #e7e9ee;
+    --muted: #a2a9b5;
+    --border: #353a44;
+    --line: #4c5361;
+    --line-strong: #c9ced8;
+    --given: #f2f4f8;
+    --solved: #79a8ff;
+    --user: #c4a5ff;
+    --selected-bg: #2f4a7a;
+    --peer-bg: #232a36;
+    --same-bg: #2a3a57;
+    --conflict-bg: #5c2020;
+    --conflict: #ff8a80;
+    --low-bg: #5a4b10;
+    --primary: #4c86ff;
+    --primary-hover: #6b9bff;
+    --primary-text: #0b1020;
+    --info-bg: #1d2a44;
+    --success-bg: #183324;
+    --warning-bg: #3a3112;
+    --error-bg: #431d1d;
+  }
+}
+
+/* 横向きで高さが小さい画面(スマホ横向きなど) */
+@media (orientation: landscape) and (max-height: 700px) {
+  :root { --board-size: min(94vw, 78vh, 540px); }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif;
+  line-height: 1.6;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+[hidden] { display: none !important; }
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  background: var(--surface);
+  padding: 8px 12px;
+  z-index: 100;
+}
+.skip-link:focus { left: 8px; top: 8px; }
+
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+kbd {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.85em;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  padding: 0 4px;
+  background: var(--surface);
+}
+
+/* ===== レイアウト ===== */
+.app-header {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 12px 16px 0;
+  padding-left: max(16px, env(safe-area-inset-left));
+  padding-right: max(16px, env(safe-area-inset-right));
+}
+.app-title { font-size: 1.4rem; margin: 0; }
+.app-privacy { margin: 2px 0 0; font-size: 0.8rem; color: var(--muted); }
+
+.app-main {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 8px 16px 24px;
+  padding-left: max(16px, env(safe-area-inset-left));
+  padding-right: max(16px, env(safe-area-inset-right));
+}
+
+.screen { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.screen > * { width: 100%; max-width: var(--board-size); }
+.screen-title { font-size: 1.1rem; margin: 4px 0 0; }
+.screen-title:focus { outline: none; }
+
+.help { margin: 0; font-size: 0.85rem; color: var(--muted); }
+.help-small { margin: 4px 0 0; font-size: 0.78rem; color: var(--muted); }
+/* マウスがある端末にはキーボード操作の説明、タッチ端末にはタップの説明 */
+.help-touch { display: none; }
+@media (hover: none) and (pointer: coarse) {
+  .help-pointer { display: none; }
+  .help-touch { display: block; }
+}
+
+.notice {
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--info-bg);
+  margin: 12px 0;
+}
+.notice-error { background: var(--error-bg); color: var(--conflict); }
+
+/* ===== ボタン ===== */
+.btn {
+  appearance: none;
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  min-height: 40px;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.btn:hover:not(:disabled) { border-color: var(--line); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:disabled { opacity: 0.45; cursor: default; }
+.btn-small { min-height: 32px; padding: 4px 10px; font-size: 0.85rem; }
+
+.btn-primary {
+  background: var(--primary);
+  color: var(--primary-text);
+  border-color: var(--primary);
+  font-weight: 700;
+}
+.btn-primary:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
+
+.toolbar { display: flex; flex-wrap: wrap; gap: 6px; }
+.toolbar .btn { flex: 1 1 auto; padding: 6px 8px; }
+
+.actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+
+/* ===== 盤面 ===== */
+.board-wrap { display: flex; justify-content: center; }
+
+.board {
+  width: var(--board-size);
+  height: var(--board-size);
+  display: flex;
+  flex-direction: column;
+  border: 3px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--surface);
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  overflow: hidden;
+}
+.board-row { flex: 1 1 0; display: flex; min-height: 0; }
+
+.cell {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  font-size: calc(var(--board-size) / 9 * 0.6);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--given);
+  -webkit-tap-highlight-color: transparent;
+}
+.board-row > .cell:last-child { border-right: none; }
+.board-row:last-child > .cell { border-bottom: none; }
+.cell.b-right { border-right: 2px solid var(--line-strong); }
+.cell.b-bottom { border-bottom: 2px solid var(--line-strong); }
+
+.board-interactive .cell { cursor: pointer; }
+.cell:focus { outline: none; }
+
+.cell.given { font-weight: 600; color: var(--given); }
+.cell.solved { font-weight: 400; color: var(--solved); }
+.cell.user { font-weight: 400; color: var(--user); }
+
+.cell.peer { background: var(--peer-bg); }
+.cell.same-digit { background: var(--same-bg); }
+.cell.low { background: var(--low-bg); }
+.cell.conflict { background: var(--conflict-bg); color: var(--conflict); }
+.cell.selected { background: var(--selected-bg); }
+.cell.selected.conflict { background: var(--conflict-bg); }
+.board:focus-within .cell.selected { box-shadow: inset 0 0 0 3px var(--primary); }
+.cell.conflict.selected { box-shadow: inset 0 0 0 3px var(--conflict); }
+
+.board-meta { display: flex; justify-content: flex-end; font-size: 0.85rem; color: var(--muted); }
+
+/* ===== ステータス表示 ===== */
+.status:empty { display: none; }
+.status {
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  font-size: 0.92rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.status p { margin: 0; flex: 1 1 200px; }
+.status-info { background: var(--info-bg); }
+.status-warning { background: var(--warning-bg); }
+.status-error { background: var(--error-bg); color: var(--conflict); }
+
+/* ===== 数字パッドと「解く」 ===== */
+.dock {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--bg);
+  padding: 6px 0;
+}
+/* スマホでは画面下に固定して、盤面を見ながら入力できるようにする */
+@media (max-width: 600px), (hover: none) and (pointer: coarse) {
+  .app-title { font-size: 1.2rem; }
+  .app-privacy { font-size: 0.72rem; }
+  /* スクロールで表示するとき、固定した数字パッドの裏に隠れないように */
+  .status { scroll-margin-bottom: 250px; }
+  .dock {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+    box-shadow: 0 -6px 12px -10px rgba(0, 0, 0, 0.35);
+  }
+}
+
+.numpad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.numpad-btn {
+  appearance: none;
+  font: inherit;
+  font-size: 1.35rem;
+  font-variant-numeric: tabular-nums;
+  min-height: 48px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.numpad-btn:active { background: var(--selected-bg); }
+.numpad-erase { font-size: 0.95rem; }
+
+.btn-solve { min-height: 50px; font-size: 1.1rem; }
+
+/* ===== テキスト入出力 ===== */
+.text-io { margin-top: 8px; }
+.text-io-label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 4px; }
+.text-io-row { display: flex; gap: 6px; }
+.text-io-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: inherit;
+  font-size: 16px; /* iOS で入力時に拡大されないように 16px 以上 */
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* ===== 結果画面 ===== */
+.legend { display: flex; gap: 16px; justify-content: center; margin: 0; font-size: 0.85rem; color: var(--muted); }
+.legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.legend-swatch {
+  display: inline-flex;
+  width: 1.6em;
+  height: 1.6em;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 1rem;
+}
+.legend-given { color: var(--given); font-weight: 600; }
+.legend-solved { color: var(--solved); }
+.timing { margin: 0; text-align: center; font-size: 0.78rem; color: var(--muted); }
+
+/* ===== PC(横幅が広い画面):盤面の右に操作パネルを並べる ===== */
+@media (min-width: 900px) and (min-height: 560px) {
+  :root { --board-size: max(360px, min(560px, calc(100vh - 170px))); }
+  .app-header, .app-main { max-width: 980px; }
+  #screen-edit {
+    display: grid;
+    grid-template-columns: var(--board-size) minmax(280px, 340px);
+    grid-template-areas:
+      "title   title"
+      "help    help"
+      "board   toolbar"
+      "board   dock"
+      "board   status"
+      "board   textio"
+      "meta    .";
+    grid-template-rows: auto auto auto auto auto 1fr auto;
+    column-gap: 24px;
+    row-gap: 12px;
+    justify-content: center;
+    align-items: start;
+  }
+  #screen-edit > * { max-width: none; }
+  #screen-edit > .screen-title { grid-area: title; }
+  #screen-edit > .help { grid-area: help; }
+  #screen-edit > .toolbar { grid-area: toolbar; }
+  #screen-edit > .board-wrap { grid-area: board; }
+  #screen-edit > .board-meta { grid-area: meta; }
+  #screen-edit > .status { grid-area: status; }
+  #screen-edit > .dock { grid-area: dock; position: static; box-shadow: none; padding: 0; }
+  #screen-edit > .text-io { grid-area: textio; margin-top: 0; }
+  .numpad { grid-template-columns: repeat(3, 1fr); }
+  .numpad-erase { grid-column: span 3; min-height: 40px; }
+}
+
+/* ===== トースト ===== */
+/* 画面下は数字パッドと「解く」ボタンがあるので、トーストは上に出す */
+.toasts {
+  position: fixed;
+  left: 50%;
+  top: calc(10px + env(safe-area-inset-top));
+  transform: translateX(-50%);
+  width: min(94vw, 480px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 50;
+  pointer-events: none;
+}
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+  font-size: 0.9rem;
+  animation: toast-in 0.15s ease-out;
+}
+.toast-text { flex: 1 1 auto; }
+.toast-success { background: var(--success-bg); }
+.toast-warning { background: var(--warning-bg); }
+.toast-error { background: var(--error-bg); color: var(--conflict); }
+.toast-action, .toast-close {
+  appearance: none;
+  font: inherit;
+  font-size: 0.85rem;
+  background: transparent;
+  color: inherit;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  padding: 4px 8px;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+.toast-close { border: none; font-size: 1.1rem; line-height: 1; padding: 4px 6px; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }

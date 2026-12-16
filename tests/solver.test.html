@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>テスト: ソルバー・検証・テキスト入出力</title>
+  <link rel="icon" href="data:,">
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 16px; line-height: 1.5; }
+    h1 { font-size: 1.2rem; }
+    #summary { font-weight: bold; padding: 8px 12px; border-radius: 6px; background: #eee; }
+    #summary.pass { background: #e6f4ea; color: #137333; }
+    #summary.fail { background: #fce8e6; color: #c5221f; }
+    ol { padding-left: 1.5em; }
+    li.ok::marker { color: #137333; }
+    .ok .mark { color: #137333; }
+    .ng .mark { color: #c5221f; font-weight: bold; }
+    .err { color: #c5221f; font-size: 0.85rem; white-space: pre-wrap; word-break: break-all; }
+    .ms { color: #888; font-size: 0.8rem; }
+  </style>
+</head>
+<body>
+  <h1>テスト: ソルバー・検証・テキスト入出力・Web Worker</h1>
+  <p>「Worker を読み込めなくても…」のテストは、存在しないファイルをわざと読み込むため、開発者ツールに 404 が1件表示されます(正常です)。</p>
+  <p id="summary" role="status">実行中…</p>
+  <ol id="list"></ol>
+  <script type="module">
+    import { allPureTests } from './solver.test.js';
+    import { clientTests } from './client.test.js';
+    import { runTests } from './harness.js';
+
+    const list = document.getElementById('list');
+    const summary = document.getElementById('summary');
+    try {
+      const results = await runTests([...allPureTests, ...clientTests], (r) => {
+        const li = document.createElement('li');
+        li.className = r.ok ? 'ok' : 'ng';
+        li.innerHTML = `<span class="mark">${r.ok ? '成功' : '失敗'}</span> `;
+        li.append(r.name + ' ');
+        const ms = document.createElement('span');
+        ms.className = 'ms';
+        ms.textContent = `(${r.ms.toFixed(1)}ms)`;
+        li.append(ms);
+        if (!r.ok) {
+          const e = document.createElement('div');
+          e.className = 'err';
+          e.textContent = r.error;
+          li.append(e);
+        }
+        list.append(li);
+      });
+      const failed = results.filter((r) => !r.ok).length;
+      summary.textContent = failed
+        ? `${results.length}件中 ${failed}件 失敗`
+        : `${results.length}件すべて成功`;
+      summary.className = failed ? 'fail' : 'pass';
+    } catch (err) {
+      summary.textContent = `テストの実行に失敗しました: ${err && err.message || err}`;
+      summary.className = 'fail';
+    }
+  </script>
+</body>
+</html>
