@@ -29,7 +29,9 @@
         <h2 id="source-heading" class="source-title">画像から読み取る</h2>
         <div class="source-actions">
           <button type="button" id="btn-pick-image" class="btn btn-primary">画像を選ぶ</button>
+          <button type="button" id="btn-camera" class="btn">カメラで撮る</button>
           <input type="file" id="file-input" accept="image/*" class="visually-hidden" tabindex="-1" aria-hidden="true">
+          <input type="file" id="camera-input" accept="image/*" capture="environment" class="visually-hidden" tabindex="-1" aria-hidden="true">
         </div>
         <p class="help help-pointer">スクリーンショットは<kbd>Ctrl</kbd>+<kbd>V</kbd>(Mac は<kbd>⌘</kbd>+<kbd>V</kbd>)で貼り付けるか、画面にドラッグ&ドロップしても読み込めます。</p>
         <p class="help help-touch">スクリーンショットや写真を選んでください。</p>
@@ -74,6 +76,24 @@
     </section>
 
     <!-- 画像の読み取り結果の確認・修正画面 -->
+    <section id="screen-camera" class="screen screen-camera" aria-labelledby="camera-heading" hidden>
+      <div class="screen-head">
+        <button type="button" id="btn-camera-back" class="btn">← 戻る</button>
+        <h2 id="camera-heading" class="screen-title" tabindex="-1">カメラで撮る</h2>
+      </div>
+      <div id="camera-view" class="camera-view">
+        <video id="camera-video" class="camera-video" playsinline muted autoplay aria-label="カメラの映像"></video>
+        <canvas id="camera-overlay" class="camera-overlay" aria-hidden="true"></canvas>
+        <p id="camera-hint" class="camera-hint" aria-live="polite"></p>
+      </div>
+      <div id="camera-status" class="status" role="status" aria-live="polite"></div>
+      <div class="camera-actions">
+        <button type="button" id="btn-shutter" class="btn btn-primary btn-shutter" disabled>撮影する</button>
+        <button type="button" id="btn-camera-retry" class="btn btn-shutter camera-retry">カメラをもう一度起動する</button>
+      </div>
+      <p class="help-small">盤面全体が枠に入るように写し、枠が緑になったら撮影してください。撮影した画像は端末の中だけで処理され、保存も送信もされません。</p>
+    </section>
+
     <section id="screen-review" class="screen screen-review" aria-labelledby="review-heading" hidden>
       <div class="screen-head">
         <button type="button" id="btn-review-back" class="btn">← 戻る</button>

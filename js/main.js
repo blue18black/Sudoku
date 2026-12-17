@@ -1,5 +1,5 @@
 // アプリ全体の状態管理と画面遷移
-// 画面: edit(入力・手入力)→ review(画像の確認・修正)→ result(答え)
+// 画面: edit(入力・手入力)→ [camera(カメラで撮る)→] review(画像の確認・修正)→ result(答え)
 import { BoardEditor } from './input/manual.js';
 import { installPasteHandler } from './input/paste.js';
 import { installFileInput } from './input/file.js';
@@ -11,6 +11,8 @@ import { parseGridText, gridToText } from './solver/format.js';
 import { toast } from './ui/toast.js';
 import { copyText, readClipboardText } from './ui/clipboard.js';
 import { CornerEditor } from './ui/cornerEditor.js';
+import { CameraView } from './ui/cameraView.js';
+import { cameraSupport, describeCameraError } from './input/camera.js';
 import { loadImageFromBlob, releaseCanvas } from './vision/loadImage.js';
 import { loadOpenCV, getCvIfReady, getOpenCVStatus, onOpenCVStatus } from './vision/opencv.js';
 import { findBoard, readBoard } from './vision/pipeline.js';
@@ -82,6 +84,9 @@ let resultView;
 let solver;
 /** @type {CornerEditor} */
 let cornerEditor;
+/** @type {CameraView} */
+let cameraView;
+let cameraOpening = false;
 
 function byId(id) {
   const e = document.getElementById(id);
@@ -106,13 +111,13 @@ function errMessage(err) {
 }
 
 // ---- 画面遷移(ブラウザの「戻る」にも対応)----
-const SCREENS = { edit: 'screenEdit', review: 'screenReview', result: 'screenResult' };
-const HEADINGS = { edit: 'editHeading', review: 'reviewHeading', result: 'resultHeading' };
+const SCREENS = { edit: 'screenEdit', camera: 'screenCamera', review: 'screenReview', result: 'screenResult' };
+const HEADINGS = { edit: 'editHeading', camera: 'cameraHeading', review: 'reviewHeading', result: 'resultHeading' };
 
 function screenAvailable(name) {
   if (name === 'review') return !!app.review;
   if (name === 'result') return !!app.lastResult;
-  return name === 'edit';
+  return name === 'edit' || name === 'camera';
 }
 
 function showScreen(name, { focus = true } = {}) {
@@ -120,6 +125,9 @@ function showScreen(name, { focus = true } = {}) {
   app.screen = name;
   for (const [key, id] of Object.entries(SCREENS)) el[id].hidden = key !== name;
   if (name === 'review' && cornerEditor) cornerEditor.layout();
+  // カメラはカメラ画面にいる間だけ動かす(ほかの画面に移ったら必ず止める)
+  if (name === 'camera') openCamera();
+  else if (cameraView) cameraView.close();
   if (focus) {
     try {
       el[HEADINGS[name]].focus({ preventScroll: true });
@@ -618,6 +626,51 @@ function drawWarpPreview(warped) {
   }
 }
 
+// ---- カメラ ----
+/** 端末のカメラアプリで撮る(<input capture>)。利用者の操作の中で呼ぶこと */
+function openNativeCamera() {
+  try {
+    el.cameraInput.click();
+  } catch (err) {
+    reportUnexpected(err);
+  }
+}
+
+function onCameraButton() {
+  const support = cameraSupport();
+  if (!support.ok) {
+    // ページ内でカメラを使えないときは、端末のカメラアプリに切り替える
+    setStatus(el.imageStatus, `${describeCameraError(support.reason)}代わりに端末のカメラアプリで撮影します。`, 'warning');
+    openNativeCamera();
+    return;
+  }
+  setStatus(el.imageStatus, '');
+  navigate('camera');
+}
+
+async function openCamera() {
+  if (!cameraView || cameraView.active || cameraOpening) return;
+  cameraOpening = true;
+  setStatus(el.cameraStatus, '');
+  el.screenCamera.classList.remove('camera-failed');
+  try {
+    await cameraView.open();
+    // 起動を待つ間にほかの画面へ移ったら止める
+    if (app.screen !== 'camera' || document.hidden) cameraView.close();
+  } catch (err) {
+    cameraView.close();
+    if (app.screen === 'camera') {
+      el.screenCamera.classList.add('camera-failed');
+      setStatus(el.cameraStatus, `${describeCameraError(err)}下のボタンから、端末のカメラアプリで撮影することもできます。`, 'error', {
+        label: '端末のカメラアプリで撮る',
+        onClick: openNativeCamera,
+      });
+    }
+  } finally {
+    cameraOpening = false;
+  }
+}
+
 // ---- OpenCV の状態表示 ----
 function renderCvStatus(status) {
   const box = el.cvStatus;
@@ -736,6 +789,9 @@ function bindEvents() {
     if (loadText(el.textInput.value)) el.textInput.value = '';
   });
   onClick(el.btnPickImage, () => el.fileInput.click());
+  onClick(el.btnCamera, () => onCameraButton());
+  onClick(el.btnCameraBack, () => goBack());
+  onClick(el.btnCameraRetry, () => openCamera());
 
   // 確認画面
   onClick(el.btnReviewBack, () => goBack());
@@ -824,6 +880,21 @@ function bindEvents() {
     });
   };
 
+  el.cameraInput.addEventListener('change', () => {
+    const file = el.cameraInput.files && el.cameraInput.files[0];
+    el.cameraInput.value = '';
+    if (file) onImage(file);
+  });
+  // タブが隠れたらカメラを止め、戻ってきたら(カメラ画面なら)再開する
+  document.addEventListener('visibilitychange', () => {
+    if (!cameraView) return;
+    if (document.hidden) cameraView.close();
+    else if (app.screen === 'camera') openCamera();
+  });
+  window.addEventListener('pagehide', () => {
+    if (cameraView) cameraView.close();
+  });
+
   installPasteHandler({
     onText: (text) => loadText(text),
     onImage,
@@ -872,6 +943,18 @@ function init() {
     textInput: 'text-input',
     // 画像
     btnPickImage: 'btn-pick-image',
+    btnCamera: 'btn-camera',
+    cameraInput: 'camera-input',
+    // カメラ
+    screenCamera: 'screen-camera',
+    cameraHeading: 'camera-heading',
+    btnCameraBack: 'btn-camera-back',
+    cameraVideo: 'camera-video',
+    cameraOverlay: 'camera-overlay',
+    cameraHint: 'camera-hint',
+    cameraStatus: 'camera-status',
+    btnShutter: 'btn-shutter',
+    btnCameraRetry: 'btn-camera-retry',
     fileInput: 'file-input',
     cvStatus: 'cv-status',
     imageStatus: 'image-status',
@@ -927,6 +1010,22 @@ function init() {
     },
     onInvalid: () =>
       setStatus(el.reviewDetectStatus, '4隅が四角形になっていません。角の丸を盤面の四隅に合わせてください。', 'error'),
+  });
+
+  cameraView = new CameraView({
+    video: el.cameraVideo,
+    overlay: el.cameraOverlay,
+    hint: el.cameraHint,
+    shutter: el.btnShutter,
+    getCv: getCvIfReady,
+    findBoard: (cv, image) => findBoard(cv, image),
+    onCapture: (blob) => {
+      handleImageBlob(blob).catch((err) => {
+        setBusy(null);
+        showImageError(`画像の処理中にエラーが発生しました(${errMessage(err)})。`);
+      });
+    },
+    onCaptureError: (err) => setStatus(el.cameraStatus, `撮影できませんでした(${errMessage(err)})。もう一度お試しください。`, 'error'),
   });
 
   el.debugPanel.hidden = !DEBUG;
