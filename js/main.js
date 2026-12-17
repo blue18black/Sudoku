@@ -1003,6 +1003,12 @@ function init() {
   });
   resultView = new BoardView(el.resultBoard, { label: '答えの盤面' });
   cornerEditor = new CornerEditor(el.cornerEditor, {
+    // 横向きで高さの小さい画面(スマホの横向き)では、画像を2列の片側に大きめに出す
+    maxHeight: () => {
+      const h = window.innerHeight || 600;
+      const landscapeShort = window.innerWidth > h && h < 560;
+      return Math.max(200, Math.min(h * (landscapeShort ? 0.8 : 0.6), 640));
+    },
     onCommit: (corners) => {
       if (!app.review) return;
       app.review.userAdjusted = true;
