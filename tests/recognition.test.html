@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>テスト: 数字の読み取り</title>
+  <link rel="icon" href="data:,">
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 16px; line-height: 1.5; }
+    h1 { font-size: 1.2rem; }
+    #summary { font-weight: bold; padding: 8px 12px; border-radius: 6px; background: #eee; }
+    #summary.pass { background: #e6f4ea; color: #137333; }
+    #summary.fail { background: #fce8e6; color: #c5221f; }
+    .ok .mark { color: #137333; }
+    .ng .mark { color: #c5221f; font-weight: bold; }
+    .err { color: #c5221f; font-size: 0.85rem; white-space: pre-wrap; }
+    .ms { color: #888; font-size: 0.8rem; }
+    #details { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+    figure { margin: 0; font-size: 0.75rem; max-width: 260px; }
+    figure canvas { display: block; border: 1px solid #ccc; }
+  </style>
+</head>
+<body>
+  <h1>テスト: 数字の読み取り(分類)と、問題の数字・記入した数字の区別</h1>
+  <p>OpenCV.js と TensorFlow.js を CDN から読み込むため、インターネット接続が必要です。画像はテスト用に合成したものです。</p>
+  <p id="summary" role="status">実行中…</p>
+  <ol id="list"></ol>
+  <h2>読み取り結果(緑 = 正しい、赤 = 間違い、黄色 = 要確認)</h2>
+  <div id="details"></div>
+  <script type="module">
+    import { recognitionTests } from './recognition.test.js';
+    import { resultFigure } from './recognize.js';
+    import { runTests } from './harness.js';
+
+    const list = document.getElementById('list');
+    const summary = document.getElementById('summary');
+    const details = document.getElementById('details');
+
+    function showDetail({ name, res, expected, cmp }) {
+      const caption = `${name}: 間違い ${cmp.silent.length} / 要確認の間違い ${cmp.flagged.length} / 黄色 ${res.low.length} / 区別 ${res.groups.method} / 分類 ${res.classifyMs.toFixed(0)}ms`;
+      details.appendChild(resultFigure(res, expected, caption));
+    }
+
+    try {
+      const results = await runTests(recognitionTests(showDetail), (r) => {
+        const li = document.createElement('li');
+        li.className = r.ok ? 'ok' : 'ng';
+        li.innerHTML = `<span class="mark">${r.ok ? '成功' : '失敗'}</span> `;
+        li.append(r.name + ' ');
+        const ms = document.createElement('span');
+        ms.className = 'ms';
+        ms.textContent = `(${r.ms.toFixed(0)}ms)`;
+        li.append(ms);
+        if (!r.ok) {
+          const e = document.createElement('div');
+          e.className = 'err';
+          e.textContent = r.error;
+          li.append(e);
+        }
+        list.append(li);
+      });
+      const failed = results.filter((r) => !r.ok).length;
+      summary.textContent = failed ? `${results.length}件中 ${failed}件 失敗` : `${results.length}件すべて成功`;
+      summary.className = failed ? 'fail' : 'pass';
+    } catch (err) {
+      summary.textContent = `テストの実行に失敗しました: ${err && err.message || err}`;
+      summary.className = 'fail';
+    }
+  </script>
+</body>
+</html>

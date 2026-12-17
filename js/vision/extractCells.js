@@ -40,7 +40,7 @@ export const DEFAULT_EXTRACT_OPTIONS = Object.freeze({
  * @property {number} heightRatio 数字の高さ / マスの大きさ
  * @property {number} contrast 背景とインクの差(0〜255)
  * @property {number[]} bgColor 背景色 [r, g, b]
- * @property {number[]|null} inkColor インクの平均色 [r, g, b]
+ * @property {number[]|null} inkColor インク(線の芯)の平均色 [r, g, b]
  * @property {number} strokeRatio 線の太さ / 数字の高さ(問題の数字と記入した数字の区別に使う)
  * @property {{x: number, y: number, w: number, h: number}} rect 切り出し範囲(盤面画像の座標)
  * @property {{x: number, y: number, w: number, h: number}|null} bbox 数字の外接矩形(盤面画像の座標)
@@ -80,21 +80,45 @@ export function extractCells(img, options = {}) {
 }
 
 function extractCell(img, r, c, opt) {
-  const W = img.width;
   const csx = img.width / 9;
   const csy = img.height / 9;
+  return extractCellRect(
+    img,
+    Math.round(c * csx),
+    Math.round(r * csy),
+    Math.round((c + 1) * csx),
+    Math.round((r + 1) * csy),
+    csx,
+    csy,
+    r * 9 + c,
+    opt
+  );
+}
+
+/**
+ * 画像全体を1マスとして処理する(テンプレートの作成や、学習データとの照合に使う)。
+ * 盤面の中のマスと同じ計算になるように、マスの大きさは画像の大きさとする。
+ * @returns {CellInfo}
+ */
+export function extractSingleCell(img, options = {}) {
+  const opt = { ...DEFAULT_EXTRACT_OPTIONS, ...options };
+  if (!img || !img.data || img.width < 5 || img.height < 5) throw new Error('マスの画像が小さすぎます');
+  return extractCellRect(img, 0, 0, img.width, img.height, img.width, img.height, 0, opt);
+}
+
+function extractCellRect(img, cellX0, cellY0, cellX1, cellY1, csx, csy, index, opt) {
+  const W = img.width;
   const cs = Math.min(csx, csy);
   const mx = Math.round(csx * opt.marginRatio);
   const my = Math.round(csy * opt.marginRatio);
-  const x0 = Math.round(c * csx) + mx;
-  const y0 = Math.round(r * csy) + my;
-  const x1 = Math.round((c + 1) * csx) - mx;
-  const y1 = Math.round((r + 1) * csy) - my;
+  const x0 = cellX0 + mx;
+  const y0 = cellY0 + my;
+  const x1 = cellX1 - mx;
+  const y1 = cellY1 - my;
   const w = Math.max(1, x1 - x0);
   const h = Math.max(1, y1 - y0);
   const n = w * h;
   const rect = { x: x0, y: y0, w, h };
-  const index = r * 9 + c;
 
   // ---- 背景色:縁の帯の中央値 ----
   const ring = Math.max(2, Math.round(Math.min(w, h) * 0.1));
@@ -227,20 +251,13 @@ function extractCell(img, r, c, opt) {
   const pickedIds = new Set(picked.map((p) => p.id));
   for (let i = 0; i < n; i++) if (labels[i] && pickedIds.has(labels[i])) sel[i] = 1;
 
-  // インクの平均色・線の太さ・強さの基準
-  let sr = 0;
-  let sg = 0;
-  let sb = 0;
+  // 線の太さ・強さの基準
   let perimeter = 0;
   const selD = [];
   for (let y = by0; y <= by1; y++) {
     for (let x = bx0; x <= bx1; x++) {
       const i = y * w + x;
       if (!sel[i]) continue;
-      const o = ((y0 + y) * W + (x0 + x)) * 4;
-      sr += img.data[o];
-      sg += img.data[o + 1];
-      sb += img.data[o + 2];
       selD.push(d[i]);
       if (x === 0 || y === 0 || x === w - 1 || y === h - 1 || !sel[i - 1] || !sel[i + 1] || !sel[i - w] || !sel[i + w]) {
         perimeter++;
@@ -252,6 +269,26 @@ function extractCell(img, r, c, opt) {
   const bh = by1 - by0 + 1;
   const bw = bx1 - bx0 + 1;
   const strokeWidth = perimeter > 0 ? area / (perimeter / 2) : 0;
+
+  // インクの色:線の芯(背景との差が大きい画素)だけの平均。
+  // 縁の画素は背景色と混ざっていて、問題の数字と記入した数字の色の違いが薄まるため
+  let sr = 0;
+  let sg = 0;
+  let sb = 0;
+  let coreCount = 0;
+  const coreMin = dRef * 0.7;
+  for (let y = by0; y <= by1; y++) {
+    for (let x = bx0; x <= bx1; x++) {
+      const i = y * w + x;
+      if (!sel[i] || d[i] < coreMin) continue;
+      const o = ((y0 + y) * W + (x0 + x)) * 4;
+      sr += img.data[o];
+      sg += img.data[o + 1];
+      sb += img.data[o + 2];
+      coreCount++;
+    }
+  }
+  coreCount = Math.max(1, coreCount);
 
   // ソフトなインク値(境界のアンチエイリアスを残す)。選んだ成分を1画素広げた範囲だけ
   const vmap = new Float32Array(n);
@@ -275,7 +312,7 @@ function extractCell(img, r, c, opt) {
     tensor: normalizeDigit(vmap, w, h, { x: bx0, y: by0, w: bw, h: bh }),
     inkRatio,
     heightRatio: bh / cs,
-    inkColor: [sr / area, sg / area, sb / area],
+    inkColor: [sr / coreCount, sg / coreCount, sb / coreCount],
     strokeRatio: strokeWidth / bh,
     bbox: { x: x0 + bx0, y: y0 + by0, w: bw, h: bh },
   };

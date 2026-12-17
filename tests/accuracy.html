@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>読み取り精度の確認</title>
+  <link rel="icon" href="data:,">
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 16px; line-height: 1.5; }
+    h1 { font-size: 1.2rem; }
+    #summary { font-weight: bold; padding: 8px 12px; border-radius: 6px; background: #eef2f7; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+    button { font: inherit; padding: 6px 12px; }
+    #drop { border: 2px dashed #999; border-radius: 8px; padding: 16px; text-align: center; color: #555; }
+    #drop.over { background: #e8f0fe; border-color: #1a56db; }
+    table { border-collapse: collapse; width: 100%; font-size: 0.85rem; margin-top: 12px; }
+    th, td { border: 1px solid #ddd; padding: 4px 6px; text-align: left; vertical-align: top; }
+    th { background: #f5f5f5; }
+    .good { color: #137333; }
+    .bad { color: #c5221f; font-weight: bold; }
+    .warn { color: #a15c00; }
+    #figures { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+    figure { margin: 0; font-size: 0.75rem; max-width: 260px; }
+    figure canvas { display: block; border: 1px solid #ccc; }
+  </style>
+</head>
+<body>
+  <h1>読み取り精度の確認</h1>
+  <p>画像を、アプリと同じ手順(盤面の検出 → マスの切り出し → 数字の分類 → 問題の数字と記入した数字の区別)で読み取り、正解と比べます。画像はこのページの中だけで処理し、外部には送りません(OpenCV.js と TensorFlow.js の読み込みにはインターネット接続が必要です)。</p>
+  <p id="summary" role="status">まだ実行していません。</p>
+  <div class="controls">
+    <button type="button" id="btn-synth">合成画像で測る</button>
+    <button type="button" id="btn-manifest">tests/images/ の画像で測る</button>
+    <span id="manifest-status"></span>
+  </div>
+  <div id="drop">
+    <p>ここに画像と正解テキストをまとめてドロップ(または <input type="file" id="file-input" multiple accept="image/*,.txt">)</p>
+    <p style="font-size:0.85rem">正解テキストは画像と同じ名前の .txt(例:a.png と a.txt)。1行目に問題の数字の81文字、2行目に記入した数字も含めた81文字(任意)。空きは 0 か .</p>
+  </div>
+  <table>
+    <thead>
+      <tr><th>画像</th><th>検出</th><th>結果</th><th>黄色にならなかった間違い</th><th>黄色になった間違い</th><th>黄色の数</th><th>区別</th><th>時間</th><th>詳細</th></tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <p style="font-size:0.85rem">「黄色にならなかった間違い」は利用者が気づきにくい間違いで、0 にしたいものです。「黄色になった間違い」は確認を促しているので、利用者が直せます。</p>
+  <div id="figures"></div>
+  <script type="module" src="accuracy.js"></script>
+</body>
+</html>

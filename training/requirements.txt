@@ -1,0 +1,12 @@
+# 学習用(アプリの実行には不要)。Python 3.12〜3.14 で確認
+tensorflow==2.22.0
+tf_keras==2.22.0
+numpy>=2.0
+opencv-python-headless>=4.10
+pillow>=10.0
+h5py>=3.10
+# tensorflowjs は依存関係ごと入れると Windows で失敗するため、別に --no-deps で入れる(README 参照)
+six
+packaging
+importlib_resources
+tensorflow-hub

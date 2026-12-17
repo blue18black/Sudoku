@@ -1,0 +1,8 @@
+# 学習用(大きいファイル・再生成できるもの)
+training/.venv/
+training/fonts_cache/
+training/data/
+training/runs/
+__pycache__/
+*.pyc
+training/*.log

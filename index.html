@@ -88,6 +88,12 @@
             <button type="button" id="btn-redetect" class="btn">自動検出をやり直す</button>
             <button type="button" id="btn-full-image" class="btn">画像全体にする</button>
           </div>
+          <fieldset class="read-mode">
+            <legend>読み取る数字</legend>
+            <label><input type="radio" name="read-mode" id="read-mode-givens" value="givens" checked> 問題の数字だけ読む</label>
+            <label><input type="radio" name="read-mode" id="read-mode-all" value="all"> 自分で入れた数字も読む</label>
+            <p id="read-mode-note" class="help-small" aria-live="polite"></p>
+          </fieldset>
           <details class="warp-preview-box">
             <summary>補正後の盤面を見る</summary>
             <canvas id="warp-preview" class="warp-preview" width="450" height="450" aria-label="射影変換で正方形に補正した盤面"></canvas>

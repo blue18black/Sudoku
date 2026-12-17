@@ -15,8 +15,12 @@ import { loadImageFromBlob, releaseCanvas } from './vision/loadImage.js';
 import { loadOpenCV, getCvIfReady, getOpenCVStatus, onOpenCVStatus } from './vision/opencv.js';
 import { findBoard, readBoard } from './vision/pipeline.js';
 import { fullImageCorners } from './vision/geometry.js';
+import { loadClassifier, getClassifierIfReady } from './vision/classify.js';
+import { buildReadGrid } from './vision/readResult.js';
+import { splitGivenUser } from './vision/inkGroups.js';
 
 const STORAGE_KEY = 'sudoku-solver:board:v1';
+const READ_MODE_KEY = 'sudoku-solver:read-mode:v1';
 const DEBUG = (() => {
   try {
     return new URLSearchParams(location.search).get('debug') === '1';
@@ -257,13 +261,21 @@ function onReviewEditorChange(ed) {
   el.btnReviewRedo.disabled = !ed.canRedo();
   const conflict = conflictMessage(grid);
   if (conflict) setStatus(el.reviewStatus, conflict, 'error');
-  else if (ed.hasLowConfidence()) {
-    setStatus(
-      el.reviewStatus,
-      `黄色のマス(${ed.low.size}個)は数字がありそうなマスです。数字の自動認識は次の段階(フェーズ3)で対応予定なので、今は数字を入力してください。数字を入れると黄色が消えます。`,
-      'warning'
-    );
-  } else setStatus(el.reviewStatus, '');
+  else if (app.review && app.review.reading) setStatus(el.reviewStatus, '数字を読み取っています…', 'info');
+  else {
+    const notes = [];
+    const note = app.review && app.review.classifierNote;
+    if (ed.hasLowConfidence()) {
+      notes.push(
+        `黄色のマス(${ed.low.size}個)は読み取りに自信がありません。画像と見比べて確認してください(正しければそのまま、違えば入力し直すと黄色が消えます)。`
+      );
+    }
+    if (note) notes.push(note);
+    if (notes.length) setStatus(el.reviewStatus, notes.join(' '), 'warning');
+    else if (app.review && app.review.predictions) {
+      setStatus(el.reviewStatus, '読み取りました。画像と見比べて、違うところがあれば直してから「解く」を押してください。', 'info');
+    } else setStatus(el.reviewStatus, '');
+  }
 }
 
 function activeEditor() {
@@ -424,7 +436,22 @@ async function handleImageBlob(blob) {
   }
 
   disposeReview();
-  const review = { image, detection: null, corners: null, read: null, userAdjusted: false, recognizeMs: null };
+  loadClassifier(); // 分類器の準備も並行して進める(reject しない)
+  const review = {
+    image,
+    detection: null,
+    corners: null,
+    read: null,
+    userAdjusted: false,
+    recognizeMs: null,
+    /** 分類の結果(マスごと) */
+    predictions: null,
+    /** 問題の数字と記入した数字の区別 */
+    groups: null,
+    classifierNote: '',
+    reading: false,
+    readSeq: 0,
+  };
   app.review = review;
   setBusy(null);
 
@@ -471,13 +498,14 @@ function runDetection(cv) {
   };
   const [msg, type] = messages[det.method] || messages.none;
   setStatus(el.reviewDetectStatus, msg, type);
-  readWithCorners(det.corners, { initial: true });
+  readWithCorners(det.corners, { initial: true }).catch(reportUnexpected);
 }
 
-/** 4隅から盤面を読み取って、確認用の盤面に反映する */
-function readWithCorners(corners, { initial = false } = {}) {
+/** 4隅から盤面を読み取って、確認用の盤面に反映する(マスの切り出し → 数字の分類) */
+async function readWithCorners(corners, { initial = false } = {}) {
   const review = app.review;
   if (!review) return;
+  const seq = ++review.readSeq;
   let read;
   try {
     read = readBoard(getCvIfReady(), review.image, corners);
@@ -487,18 +515,94 @@ function readWithCorners(corners, { initial = false } = {}) {
   }
   review.corners = corners;
   review.read = read;
-  review.recognizeMs = (review.detection ? review.detection.ms : 0) + read.ms;
+  review.predictions = null;
+  review.groups = null;
+  drawWarpPreview(read.warped);
 
-  // フェーズ2では数字の分類はまだなので、数字がありそうなマスを黄色にするだけ
-  const values = new Array(81).fill(0);
-  const low = read.cells.filter((c) => !c.empty).map((c) => c.index);
+  // 分類器の準備を待つ(初回は TensorFlow.js とモデルの読み込みがある)
+  let classifier = getClassifierIfReady();
+  if (!classifier) {
+    review.reading = true;
+    onReviewEditorChange(reviewEditor);
+    classifier = await loadClassifier();
+  }
+  if (app.review !== review || review.readSeq !== seq) return; // 新しい読み取りが始まった
+  review.classifierNote = classifier.note || '';
+  const t0 = performance.now();
+  let predictions;
+  try {
+    predictions = await classifier.predict(read.cells.map((c) => (c.empty ? null : c.tensor)));
+  } catch (err) {
+    console.warn('数字の分類に失敗しました:', err);
+    predictions = read.cells.map((c) => (c.empty ? { digit: 0, confidence: 1 } : { digit: 0, confidence: 0 }));
+    review.classifierNote = `数字の分類でエラーが発生しました(${errMessage(err)})。黄色のマスに数字を入力してください。`;
+  }
+  if (app.review !== review || review.readSeq !== seq) return;
+  const classifyMs = performance.now() - t0;
+  review.reading = false;
+  review.predictions = predictions;
+  try {
+    review.groups = splitGivenUser(read.cells.filter((c, i) => !c.empty && predictions[i].digit > 0));
+  } catch (err) {
+    console.warn('問題の数字と記入した数字の区別に失敗しました:', err);
+    review.groups = null;
+  }
+  review.recognizeMs = (review.detection ? review.detection.ms : 0) + read.ms + classifyMs;
+  review.classifyMs = classifyMs;
+  applyReadResult(review, { initial });
+}
+
+function getReadMode() {
+  return el.readModeAll.checked ? 'all' : 'givens';
+}
+
+/** 分類結果と「読み取る数字」の設定から、確認用の盤面を作る */
+function applyReadResult(review, { initial = false } = {}) {
+  const { read, predictions, groups } = review;
+  if (!read || !predictions) return;
+  const { values, low, excluded } = buildReadGrid({ cells: read.cells, predictions, groups, mode: getReadMode() });
   if (initial) reviewEditor.reset(values, { lowConfidence: low });
   else reviewEditor.setGrid(values, { lowConfidence: low });
+  renderReadModeNote(review, excluded);
+  onReviewEditorChange(reviewEditor);
 
-  drawWarpPreview(read.warped);
   if (DEBUG) {
-    renderDebug(el.debugPanel, { image: review.image, detection: review.detection, corners, read });
+    renderDebug(el.debugPanel, {
+      image: review.image,
+      detection: review.detection,
+      corners: review.corners,
+      read,
+      predictions,
+      groups,
+    });
   }
+}
+
+function renderReadModeNote(review, excluded) {
+  const g = review.groups;
+  let text = '';
+  if (!g || g.method === 'none') {
+    text = '問題の数字と記入した数字を色や太さで区別できなかったため、すべての数字を読み取っています。';
+  } else {
+    const how = g.method === 'color' ? '色' : '線の太さ';
+    text =
+      getReadMode() === 'givens'
+        ? `${how}の違いから、記入した数字と判断した ${excluded} 個を除いています。`
+        : `${how}の違いから、記入した数字が ${g.user.size} 個あると判断しました(すべて読み取っています)。`;
+    if (g.uncertain.size && getReadMode() === 'givens') {
+      text += `どちらか判断できなかった ${g.uncertain.size} 個は黄色で表示しています。`;
+    }
+  }
+  el.readModeNote.textContent = text;
+}
+
+function onReadModeChange() {
+  try {
+    localStorage.setItem(READ_MODE_KEY, getReadMode());
+  } catch {
+    /* 保存できなくても続ける */
+  }
+  if (app.review && app.review.predictions) applyReadResult(app.review);
 }
 
 function drawWarpPreview(warped) {
@@ -665,8 +769,18 @@ function bindEvents() {
     const c = fullImageCorners(app.review.image.width, app.review.image.height);
     app.review.userAdjusted = true;
     cornerEditor.setCorners(c);
-    readWithCorners(c);
+    readWithCorners(c).catch(reportUnexpected);
   });
+
+  for (const r of [el.readModeGivens, el.readModeAll]) {
+    r.addEventListener('change', () => {
+      try {
+        onReadModeChange();
+      } catch (err) {
+        reportUnexpected(err);
+      }
+    });
+  }
 
   // 結果画面
   onClick(el.btnBack, () => goBack());
@@ -727,7 +841,11 @@ function bindEvents() {
     onError: reportUnexpected,
   });
 
-  onOpenCVStatus(renderCvStatus);
+  onOpenCVStatus((status) => {
+    renderCvStatus(status);
+    // OpenCV の読み込みが終わったら、数字の分類器も裏で用意しておく
+    if (status === 'ready') loadClassifier();
+  });
 }
 
 function init() {
@@ -776,6 +894,9 @@ function init() {
     btnReviewRedo: 'btn-review-redo',
     btnReviewClear: 'btn-review-clear',
     debugPanel: 'debug-panel',
+    readModeGivens: 'read-mode-givens',
+    readModeAll: 'read-mode-all',
+    readModeNote: 'read-mode-note',
     // 結果
     resultBoard: 'result-board',
     resultNote: 'result-note',
@@ -802,13 +923,18 @@ function init() {
     onCommit: (corners) => {
       if (!app.review) return;
       app.review.userAdjusted = true;
-      readWithCorners(corners);
+      readWithCorners(corners).catch(reportUnexpected);
     },
     onInvalid: () =>
       setStatus(el.reviewDetectStatus, '4隅が四角形になっていません。角の丸を盤面の四隅に合わせてください。', 'error'),
   });
 
   el.debugPanel.hidden = !DEBUG;
+  try {
+    if (localStorage.getItem(READ_MODE_KEY) === 'all') el.readModeAll.checked = true;
+  } catch {
+    /* 既定のまま */
+  }
   restoreSaved();
   bindEvents();
   onEditorChange(editor);

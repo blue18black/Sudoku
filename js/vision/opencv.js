@@ -2,6 +2,7 @@
 // - 2つの CDN を順に試す(同じファイル。SRI で改ざんを検出)
 // - 読み込み・初期化にタイムアウトを付ける
 // - 失敗しても例外はこのモジュールの Promise に閉じ込め、アプリ全体は止めない
+import { injectScript, removeScripts, withTimeout } from './scriptLoader.js';
 
 const VERSION = '4.10.0-release.1';
 const INTEGRITY = 'sha384-XsTfGA62I8LzqS3D7IcgiSOCrJuECWLcg4s1M0AnrkDCcJ8lXX+j+qdg+o6t7KZa';
@@ -62,7 +63,7 @@ export function loadOpenCV() {
     } catch {
       window.cv = undefined;
     }
-    for (const s of document.querySelectorAll('script[data-opencv]')) s.remove();
+    removeScripts('opencv');
   }
   if (promise) return promise;
   setStatus('loading');
@@ -79,7 +80,7 @@ export function loadOpenCV() {
     let lastErr = null;
     for (const url of SOURCES) {
       try {
-        await withTimeout(injectScript(url), PER_SOURCE_TIMEOUT_MS);
+        await withTimeout(injectScript(url, { integrity: INTEGRITY, tag: 'opencv' }), PER_SOURCE_TIMEOUT_MS);
         const cv = await withTimeout(waitForRuntime(window.cv), PER_SOURCE_TIMEOUT_MS);
         return cv;
       } catch (err) {
@@ -104,22 +105,6 @@ export function loadOpenCV() {
   return promise;
 }
 
-function injectScript(url) {
-  return new Promise((resolve, reject) => {
-    const s = document.createElement('script');
-    s.src = url;
-    s.async = true;
-    s.crossOrigin = 'anonymous';
-    s.integrity = INTEGRITY;
-    s.dataset.opencv = 'true';
-    s.onload = () => resolve();
-    s.onerror = () => {
-      s.remove();
-      reject(new Error(`読み込み失敗: ${url}`));
-    };
-    document.head.appendChild(s);
-  });
-}
 
 function isReady(cv) {
   return !!(cv && typeof cv.Mat === 'function' && typeof cv.imread === 'function');
@@ -185,18 +170,3 @@ function waitForRuntime(cvArg) {
   });
 }
 
-function withTimeout(p, ms) {
-  return new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error('時間切れ')), ms);
-    p.then(
-      (v) => {
-        clearTimeout(t);
-        resolve(v);
-      },
-      (e) => {
-        clearTimeout(t);
-        reject(e);
-      }
-    );
-  });
-}

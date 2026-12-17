@@ -464,6 +464,11 @@ kbd {
   pointer-events: none;
   z-index: 3;
 }
+.read-mode { margin: 10px 0; padding: 8px 12px 10px; border: 1px solid var(--border); border-radius: 8px; }
+.read-mode legend { padding: 0 4px; font-size: 0.85rem; font-weight: 600; }
+.read-mode label { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin-right: 16px; cursor: pointer; }
+.read-mode input { width: 18px; height: 18px; margin: 0; accent-color: var(--primary); }
+.read-mode .help-small:empty { display: none; }
 .warp-preview-box summary { cursor: pointer; font-size: 0.85rem; color: var(--muted); }
 .warp-preview { display: block; width: min(100%, 300px); height: auto; margin-top: 8px; border: 1px solid var(--border); }
 

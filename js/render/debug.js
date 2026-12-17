@@ -31,9 +31,9 @@ function imageDataToCanvas(imageData, maxSide = 360) {
 
 /**
  * @param {HTMLElement} container
- * @param {{image?: any, detection?: any, corners?: number[][], read?: any, predictions?: any[]}} data
+ * @param {{image?: any, detection?: any, corners?: number[][], read?: any, predictions?: any[], groups?: any}} data
  */
-export function renderDebug(container, { image, detection, corners, read, predictions = null }) {
+export function renderDebug(container, { image, detection, corners, read, predictions = null, groups = null }) {
   try {
     container.replaceChildren();
     container.appendChild(el('h3', {}, 'デバッグ情報'));
@@ -55,6 +55,10 @@ export function renderDebug(container, { image, detection, corners, read, predic
         const t = read.meta.typicalHeight;
         info.push(`普通の数字の高さ: ${t ? `${(t * 100).toFixed(0)}%` : '不明'} / これ未満はメモ書き: ${(read.meta.memoThreshold * 100).toFixed(0)}%`);
       }
+    }
+    if (groups) {
+      const how = { color: '色', stroke: '線の太さ', none: '区別できない' }[groups.method] || groups.method;
+      info.push(`問題/記入の区別: ${how} / 問題 ${groups.givens} 個・記入 ${groups.user.size} 個・不明 ${groups.uncertain.size} 個`);
     }
     const pre = el('pre', { class: 'debug-info' }, info.join('\n'));
     container.appendChild(pre);
@@ -133,7 +137,14 @@ export function renderDebug(container, { image, detection, corners, read, predic
         if (!cell.empty) lines.push(`インク${(cell.inkRatio * 100).toFixed(0)}% 高さ${(cell.heightRatio * 100).toFixed(0)}%`);
         lines.push(`差${cell.contrast}`);
         const p = predictions?.[cell.index];
-        if (p && p.digit) lines.push(`予測 ${p.digit}(${(p.confidence * 100).toFixed(0)}%)`);
+        if (p && !cell.empty) {
+          const label = p.digit ? String(p.digit) : '数字でない';
+          lines.push(`予測 ${label}(${(p.confidence * 100).toFixed(0)}%)`);
+        }
+        if (cell.inkColor) {
+          const tag = groups?.user.has(cell.index) ? ' 記入' : groups?.uncertain.has(cell.index) ? ' 不明' : '';
+          lines.push(`色${cell.inkColor.map((v) => Math.round(v)).join(',')} 太${(cell.strokeRatio * 100).toFixed(0)}${tag}`);
+        }
         tile.appendChild(el('div', { class: 'debug-cell-text' }, lines.join('\n')));
         grid.appendChild(tile);
       }
