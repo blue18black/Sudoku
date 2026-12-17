@@ -7,8 +7,47 @@
   <meta name="description" content="数独の盤面を入力するとすぐに解いて表示します。データは端末内で処理され、外部に送信されません。">
   <title>数独ソルバー</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231a56db'/%3E%3Cpath d='M11 4v24M21 4v24M4 11h24M4 21h24' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css">
-  <script type="module" src="js/main.js"></script>
+  <!-- version:start(tools/stamp-version.mjs が書き換えます。手で編集しないでください) -->
+  <meta name="app-version" content="38a352f9a298">
+  <script type="importmap">
+  {
+    "imports": {
+      "./js/input/camera.js": "./js/input/camera.js?v=3c7f69135d",
+      "./js/input/file.js": "./js/input/file.js?v=f54c890652",
+      "./js/input/manual.js": "./js/input/manual.js?v=1d7e96c0e1",
+      "./js/input/paste.js": "./js/input/paste.js?v=4c010f5a1a",
+      "./js/main.js": "./js/main.js?v=742264bfe8",
+      "./js/render/board.js": "./js/render/board.js?v=0dab1ada5d",
+      "./js/render/debug.js": "./js/render/debug.js?v=82231a0cf7",
+      "./js/render/overlay.js": "./js/render/overlay.js?v=39d0ec7fd3",
+      "./js/solver/client.js": "./js/solver/client.js?v=e3ba22f423",
+      "./js/solver/format.js": "./js/solver/format.js?v=0d188aa8f8",
+      "./js/solver/hints.js": "./js/solver/hints.js?v=edccfafcaf",
+      "./js/solver/solver.js": "./js/solver/solver.js?v=1acc4b0ce2",
+      "./js/solver/solver.worker.js": "./js/solver/solver.worker.js?v=29cbe805a3",
+      "./js/solver/validate.js": "./js/solver/validate.js?v=38d120b831",
+      "./js/ui/cameraView.js": "./js/ui/cameraView.js?v=08c290d8fe",
+      "./js/ui/clipboard.js": "./js/ui/clipboard.js?v=936508192d",
+      "./js/ui/cornerEditor.js": "./js/ui/cornerEditor.js?v=3dae9b4c69",
+      "./js/ui/toast.js": "./js/ui/toast.js?v=b1c2d94343",
+      "./js/ui/update.js": "./js/ui/update.js?v=bd1f1091d1",
+      "./js/version.js": "./js/version.js?v=cdb33790a9",
+      "./js/vision/classify.js": "./js/vision/classify.js?v=2f1d9803bc",
+      "./js/vision/detectGrid.js": "./js/vision/detectGrid.js?v=2aa4b5413a",
+      "./js/vision/extractCells.js": "./js/vision/extractCells.js?v=94329bb520",
+      "./js/vision/geometry.js": "./js/vision/geometry.js?v=f092c943bd",
+      "./js/vision/inkGroups.js": "./js/vision/inkGroups.js?v=b3bce1d352",
+      "./js/vision/loadImage.js": "./js/vision/loadImage.js?v=2a5651d8e2",
+      "./js/vision/opencv.js": "./js/vision/opencv.js?v=19469af7e6",
+      "./js/vision/pipeline.js": "./js/vision/pipeline.js?v=3df0ea9c86",
+      "./js/vision/readResult.js": "./js/vision/readResult.js?v=d32c94f6de",
+      "./js/vision/scriptLoader.js": "./js/vision/scriptLoader.js?v=8aac393311"
+    }
+  }
+  </script>
+  <link rel="stylesheet" href="style.css?v=92f96ea209">
+  <script type="module" src="js/main.js?v=742264bfe8"></script>
+  <!-- version:end -->
 </head>
 <body>
   <a class="skip-link" href="#main">本文へ移動</a>
@@ -19,6 +58,11 @@
   </header>
 
   <main id="main" class="app-main">
+    <div id="update-banner" class="update-banner" role="status" hidden>
+      <p id="update-text"></p>
+      <button type="button" id="btn-update" class="btn btn-small btn-primary">更新する</button>
+      <button type="button" id="btn-update-close" class="btn btn-small" aria-label="お知らせを閉じる">×</button>
+    </div>
     <div id="boot-message" class="notice" role="status">読み込み中…</div>
     <noscript><p class="notice notice-error">このアプリを使うには JavaScript を有効にしてください。</p></noscript>
 
@@ -141,13 +185,36 @@
     <section id="screen-result" class="screen" aria-labelledby="result-heading" hidden>
       <h2 id="result-heading" class="screen-title" tabindex="-1">答え</h2>
       <div id="result-note" class="status" role="status" aria-live="polite"></div>
+      <fieldset class="answer-mode segmented">
+        <legend class="visually-hidden">答えの表示</legend>
+        <input type="radio" name="answer-mode" id="answer-mode-all" value="all" checked>
+        <label for="answer-mode-all">全部表示</label>
+        <input type="radio" name="answer-mode" id="answer-mode-hint" value="hint">
+        <label for="answer-mode-hint">ヒント1マスずつ</label>
+      </fieldset>
       <div id="result-board" class="board-wrap"></div>
+      <div id="hint-panel" class="hint-panel" hidden>
+        <div class="hint-actions">
+          <button type="button" id="btn-hint-prev" class="btn">1つ戻す</button>
+          <button type="button" id="btn-hint-next" class="btn btn-primary">次のヒント</button>
+        </div>
+        <p id="hint-text" class="hint-text" aria-live="polite"></p>
+        <p id="hint-count" class="hint-count"></p>
+      </div>
       <p class="legend">
         <span class="legend-item"><span class="legend-swatch legend-given">5</span>問題の数字</span>
         <span class="legend-item"><span class="legend-swatch legend-solved">5</span>答え</span>
       </p>
+      <section id="overlay-box" class="overlay-box" aria-labelledby="overlay-heading" hidden>
+        <h3 id="overlay-heading" class="overlay-title">元の画像に重ねた答え</h3>
+        <canvas id="overlay-canvas" class="overlay-canvas" role="img" aria-label="元の画像に答えの数字を重ねた画像"></canvas>
+        <div id="overlay-status" class="status" role="status" aria-live="polite"></div>
+        <div class="actions">
+          <button type="button" id="btn-save-overlay" class="btn">画像を保存(PNG)</button>
+        </div>
+      </section>
       <p id="result-timing" class="timing"></p>
-      <div class="actions">
+      <div class="actions result-actions">
         <button type="button" id="btn-back" class="btn">← 戻って修正</button>
         <button type="button" id="btn-copy-solution" class="btn">答えをコピー</button>
       </div>
@@ -158,22 +225,62 @@
   <div id="drop-overlay" class="drop-overlay" hidden><p>ここにドロップして画像を読み込む</p></div>
   <div id="busy" class="busy" role="status" aria-live="polite" hidden><span class="spinner" aria-hidden="true"></span><span id="busy-text"></span></div>
 
-  <!-- スクリプトが動かない環境向けの案内 -->
+  <!-- スクリプトが動かない環境向けの案内と、キャッシュを読み直す再読み込み(古いブラウザでも動くように ES5 で書く) -->
   <script>
     (function () {
-      function show(msg) {
+      // キャッシュに残った古いファイルを読み直してから、ページを再読み込みする
+      window.__sudokuHardReload = function () {
+        var done = false;
+        function go() { if (!done) { done = true; location.reload(); } }
+        setTimeout(go, 8000); // 時間がかかっても必ず再読み込みする
+        try {
+          fetch('version.json', { cache: 'no-store' })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (info) {
+              var files = info && info.files && info.files.slice ? info.files.slice() : [];
+              files.push(location.href.split('#')[0]);
+              return Promise.all(files.map(function (f) {
+                return fetch(f, { cache: 'reload' })['catch'](function () {});
+              }));
+            })
+            ['catch'](function () {})
+            .then(go);
+        } catch (e) {
+          go();
+        }
+      };
+      function show(msg, withReload) {
         var m = document.getElementById('boot-message');
-        if (m) { m.className = 'notice notice-error'; m.textContent = msg; m.hidden = false; }
+        if (!m) return;
+        m.className = 'notice notice-error';
+        m.textContent = msg;
+        m.hidden = false;
+        if (withReload) {
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'btn btn-small';
+          b.textContent = '最新の状態に更新して再読み込み';
+          b.style.marginLeft = '8px';
+          b.onclick = function () { b.disabled = true; window.__sudokuHardReload(); };
+          m.appendChild(b);
+        }
       }
       if (location.protocol === 'file:') {
         show('ファイルを直接開いた場合は動作しません。ローカルサーバー経由で開いてください(README.md を参照)。');
         return;
       }
-      setTimeout(function () {
-        if (!window.__sudokuBooted) {
-          show('スクリプトを読み込めませんでした。ページを再読み込みするか、最新のブラウザでお試しください。');
+      var failMessage = 'スクリプトを読み込めませんでした。「最新の状態に更新して再読み込み」を押すか、最新のブラウザでお試しください。';
+      function checkBoot() {
+        if (!window.__sudokuBooted && !window.__sudokuBootShown) {
+          window.__sudokuBootShown = true;
+          show(failMessage, true);
         }
-      }, 8000);
+      }
+      // 起動前のエラー(古いファイルと新しいファイルが混ざったときなど)は早めに知らせる
+      window.addEventListener('error', function () {
+        if (!window.__sudokuBooted) setTimeout(checkBoot, 1500);
+      }, true);
+      setTimeout(checkBoot, 8000);
     })();
   </script>
 </body>

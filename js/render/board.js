@@ -8,6 +8,8 @@
  * @property {Set<number>} [conflicts] 重複しているマス(赤)
  * @property {Set<number>} [low] 確信度が低いマス(黄)
  * @property {number} [selected] 選択中のマス(-1 = なし)
+ * @property {number} [hintTarget] ヒントで表示したマス(-1 = なし)
+ * @property {Set<number>} [hintArea] ヒントの根拠になる範囲(行・列・ブロック)
  */
 
 export class BoardView {
@@ -53,6 +55,8 @@ export class BoardView {
     const conflicts = state.conflicts || new Set();
     const low = state.low || new Set();
     const selected = typeof state.selected === 'number' ? state.selected : -1;
+    const hintTarget = typeof state.hintTarget === 'number' ? state.hintTarget : -1;
+    const hintArea = state.hintArea || new Set();
     const selValue = selected >= 0 ? Number(values[selected]) || 0 : 0;
     const sr = selected >= 0 ? (selected / 9) | 0 : -1;
     const sc = selected >= 0 ? selected % 9 : -1;
@@ -77,6 +81,8 @@ export class BoardView {
       cell.classList.toggle('selected', i === selected);
       cell.classList.toggle('peer', selected >= 0 && i !== selected && (r === sr || c === sc || b === sb));
       cell.classList.toggle('same-digit', selValue !== 0 && i !== selected && v === selValue);
+      cell.classList.toggle('hint-target', i === hintTarget);
+      cell.classList.toggle('hint-area', i !== hintTarget && hintArea.has(i));
 
       if (this.interactive) {
         cell.tabIndex = i === selected || (selected < 0 && i === 0) ? 0 : -1;
@@ -89,6 +95,7 @@ export class BoardView {
       if (kind === 'user') label += '(記入)';
       if (conflicts.has(i)) label += '、重複';
       if (low.has(i)) label += '、要確認';
+      if (i === hintTarget) label += '、今のヒント';
       if (cell.getAttribute('aria-label') !== label) cell.setAttribute('aria-label', label);
     }
   }

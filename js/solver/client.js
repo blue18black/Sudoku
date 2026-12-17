@@ -3,10 +3,18 @@
 // - Worker が作れない・読み込めない環境では、ノード数に上限を付けてメインスレッドで解く
 // - Promise は決して reject しない(結果の status で成否を返す)
 import { solve as solveSync } from './solver.js';
+import { APP_VERSION } from '../version.js';
 
 export const DEFAULT_TIMEOUT_MS = 3000;
 /** メインスレッドで解くときの探索ノード上限(画面が固まり続けないための安全弁) */
 const FALLBACK_MAX_NODES = 400000;
+
+/** 古いキャッシュの Worker が使われないように、URL にバージョンを付ける */
+function versionedUrl(path) {
+  const url = new URL(path, import.meta.url);
+  url.searchParams.set('v', APP_VERSION);
+  return url;
+}
 
 function now() {
   return typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -15,7 +23,7 @@ function now() {
 export class SolverClient {
   constructor({ timeoutMs = DEFAULT_TIMEOUT_MS, workerUrl = null } = {}) {
     this.timeoutMs = timeoutMs;
-    this.workerUrl = workerUrl || new URL('./solver.worker.js', import.meta.url);
+    this.workerUrl = workerUrl || versionedUrl('./solver.worker.js');
     this.worker = null;
     this.workerBroken = false; // 一度でも読み込みに失敗したら以降はメインスレッド
     this.workerVerified = false; // 一度でも正常に応答したか

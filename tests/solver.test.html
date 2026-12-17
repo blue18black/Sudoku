@@ -27,12 +27,13 @@
   <script type="module">
     import { allPureTests } from './solver.test.js';
     import { clientTests } from './client.test.js';
+    import { hintUnitTests } from './hints.unit.test.js';
     import { runTests } from './harness.js';
 
     const list = document.getElementById('list');
     const summary = document.getElementById('summary');
     try {
-      const results = await runTests([...allPureTests, ...clientTests], (r) => {
+      const results = await runTests([...allPureTests, ...hintUnitTests, ...clientTests], (r) => {
         const li = document.createElement('li');
         li.className = r.ok ? 'ok' : 'ng';
         li.innerHTML = `<span class="mark">${r.ok ? '成功' : '失敗'}</span> `;

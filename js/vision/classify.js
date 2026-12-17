@@ -4,6 +4,7 @@
 // どちらになっても loadClassifier() は reject しない(アプリを止めない)。
 import { injectScript, removeScripts, withTimeout } from './scriptLoader.js';
 import { extractSingleCell, TENSOR_SIZE } from './extractCells.js';
+import { APP_VERSION } from '../version.js';
 
 const TF_VERSION = '4.22.0';
 const TF_INTEGRITY = 'sha384-vE8hbVJ4lezako5rlvE7bY0BVzWlFhZncPlckrqNwcUQpVtgbENTgZ8TBbnPjZre';
@@ -11,7 +12,13 @@ const TF_SOURCES = [
   `https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@${TF_VERSION}/dist/tf.min.js`,
   `https://unpkg.com/@tensorflow/tfjs@${TF_VERSION}/dist/tf.min.js`,
 ];
-const MODEL_URL = new URL('../../model/model.json', import.meta.url).href;
+// 古いキャッシュのモデルが使われないように、URL にバージョンを付ける
+// (TensorFlow.js は model.json の URL の ?v=... を重みファイルの URL にも付ける)
+const MODEL_URL = (() => {
+  const url = new URL('../../model/model.json', import.meta.url);
+  url.searchParams.set('v', APP_VERSION);
+  return url.href;
+})();
 const SCRIPT_TIMEOUT_MS = 60000;
 const MODEL_TIMEOUT_MS = 30000;
 

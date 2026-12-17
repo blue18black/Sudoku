@@ -20,9 +20,13 @@ import { fullImageCorners } from './vision/geometry.js';
 import { loadClassifier, getClassifierIfReady } from './vision/classify.js';
 import { buildReadGrid } from './vision/readResult.js';
 import { splitGivenUser } from './vision/inkGroups.js';
+import { findHint, describeHint } from './solver/hints.js';
+import { drawAnswerOverlay, canvasToPng, timestampForFile } from './render/overlay.js';
+import { installUpdateCheck } from './ui/update.js';
 
 const STORAGE_KEY = 'sudoku-solver:board:v1';
 const READ_MODE_KEY = 'sudoku-solver:read-mode:v1';
+const ANSWER_MODE_KEY = 'sudoku-solver:answer-mode:v1';
 const DEBUG = (() => {
   try {
     return new URLSearchParams(location.search).get('debug') === '1';
@@ -65,7 +69,12 @@ const app = {
   stack: ['edit'],
   pos: 0,
   solving: false,
-  /** @type {{puzzle: number[], solution: number[], from: string} | null} */
+  /**
+   * 最後に解いた結果。overlay は画像から読み取ったときの元画像と4隅
+   * @type {{puzzle: number[], solution: number[], from: string,
+   *   hints: import('./solver/hints.js').Hint[],
+   *   overlay: {source: HTMLCanvasElement, corners: number[][], cells: any[]|null} | null} | null}
+   */
   lastResult: null,
   /** 画像の確認画面の状態 */
   review: null,
@@ -379,9 +388,13 @@ async function solveFrom(from) {
 
 function showResult(puzzle, res, { warnings = [], from = 'edit' } = {}) {
   if (!res.solution) return;
-  const kinds = puzzle.map((v) => (v ? 'given' : 'solved'));
-  resultView.render({ values: res.solution, kinds });
-  app.lastResult = { puzzle: puzzle.slice(), solution: res.solution.slice(), from };
+  const review = from === 'review' ? app.review : null;
+  const overlay =
+    review && review.image && review.corners
+      ? { source: review.image.canvas, corners: review.corners.map((p) => p.slice()), cells: review.read ? review.read.cells : null }
+      : null;
+  app.lastResult = { puzzle: puzzle.slice(), solution: res.solution.slice(), from, hints: [], overlay };
+  renderAnswer();
 
   el.resultNote.replaceChildren();
   el.resultNote.className = warnings.length ? 'status status-warning' : 'status';
@@ -403,6 +416,133 @@ function showResult(puzzle, res, { warnings = [], from = 'edit' } = {}) {
   navigate('result');
 }
 
+// ---- 答えの表示(全部表示 / ヒント1マスずつ)と、元画像への重ね表示 ----
+function getAnswerMode() {
+  return el.answerModeHint.checked ? 'hint' : 'all';
+}
+
+/** 今表示している盤面(ヒントモードでは、問題 + 表示したヒント) */
+function shownGrid(result) {
+  if (getAnswerMode() === 'all') return result.solution.slice();
+  const grid = result.puzzle.slice();
+  for (const h of result.hints) grid[h.index] = h.digit;
+  return grid;
+}
+
+function renderAnswer() {
+  const result = app.lastResult;
+  if (!result) return;
+  const hintMode = getAnswerMode() === 'hint';
+  const values = shownGrid(result);
+  const kinds = values.map((v, i) => (result.puzzle[i] ? 'given' : v ? 'solved' : ''));
+  const last = hintMode && result.hints.length ? result.hints[result.hints.length - 1] : null;
+  resultView.render({
+    values,
+    kinds,
+    hintTarget: last ? last.index : -1,
+    hintArea: last ? new Set(last.area) : undefined,
+  });
+
+  el.hintPanel.hidden = !hintMode;
+  if (hintMode) {
+    const total = result.puzzle.filter((v) => !v).length;
+    const remaining = values.filter((v) => !v).length;
+    el.btnHintPrev.disabled = result.hints.length === 0;
+    el.btnHintNext.disabled = remaining === 0;
+    el.hintCount.textContent = `表示したマス: ${total - remaining} / ${total}`;
+    let text;
+    if (last) text = describeHint(last);
+    else text = '「次のヒント」を押すと、次に埋められるマスを1つずつ表示します。';
+    if (remaining === 0) text += ' すべてのマスを表示しました。';
+    el.hintText.textContent = text;
+    el.hintText.classList.toggle('hint-guess', !!last && last.technique === 'answer');
+  }
+  renderOverlay();
+}
+
+function onAnswerModeChange() {
+  try {
+    localStorage.setItem(ANSWER_MODE_KEY, getAnswerMode());
+  } catch {
+    /* 保存できなくても続ける */
+  }
+  renderAnswer();
+}
+
+function onNextHint() {
+  const result = app.lastResult;
+  if (!result) return;
+  const hint = findHint(shownGrid(result), result.solution);
+  if (!hint) {
+    renderAnswer();
+    return;
+  }
+  result.hints.push(hint);
+  renderAnswer();
+}
+
+function onPrevHint() {
+  const result = app.lastResult;
+  if (!result || !result.hints.length) return;
+  result.hints.pop();
+  renderAnswer();
+}
+
+/** 元の画像に答えを重ねて描く(画像から読み取ったときだけ) */
+function renderOverlay() {
+  const result = app.lastResult;
+  const ov = result && result.overlay;
+  el.screenResult.classList.toggle('has-overlay', !!ov);
+  el.overlayBox.hidden = !ov;
+  if (!ov) {
+    // 使わない大きな canvas のメモリを手放す
+    el.overlayCanvas.width = 0;
+    el.overlayCanvas.height = 0;
+    return;
+  }
+  const shown = shownGrid(result);
+  try {
+    drawAnswerOverlay(el.overlayCanvas, {
+      source: ov.source,
+      corners: ov.corners,
+      puzzle: result.puzzle,
+      solution: result.solution,
+      show: (i) => !!shown[i],
+      cells: ov.cells,
+    });
+    el.btnSaveOverlay.disabled = false;
+    setStatus(el.overlayStatus, '');
+  } catch (err) {
+    console.warn('答えを画像に重ねられませんでした:', err);
+    el.btnSaveOverlay.disabled = true;
+    setStatus(el.overlayStatus, `答えを画像に重ねられませんでした(${errMessage(err)})。上の盤面の答えをご覧ください。`, 'warning');
+  }
+}
+
+async function onSaveOverlay() {
+  const result = app.lastResult;
+  if (!result || !result.overlay) return;
+  el.btnSaveOverlay.disabled = true;
+  try {
+    const blob = await canvasToPng(el.overlayCanvas);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `sudoku-${getAnswerMode() === 'hint' ? 'hint' : 'answer'}-${timestampForFile()}.png`;
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    // すぐに解放すると保存が始まらないブラウザがあるので、少し待つ
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    toast('画像を保存しました(ブラウザのダウンロード先に保存されます)。', { type: 'success' });
+  } catch (err) {
+    toast(`画像を保存できませんでした(${errMessage(err)})。`, { type: 'error' });
+  } finally {
+    el.btnSaveOverlay.disabled = false;
+  }
+}
+
 // ---- 画像の読み込みと認識 ----
 function showImageError(message) {
   if (app.screen !== 'edit') navigate('edit');
@@ -420,6 +560,11 @@ function disposeReview() {
   const r = app.review;
   if (!r) return;
   app.review = null;
+  // 結果画面の重ね表示がこの画像を使っていれば、使わないようにする
+  if (app.lastResult && app.lastResult.overlay && r.image && app.lastResult.overlay.source === r.image.canvas) {
+    app.lastResult.overlay = null;
+    renderOverlay();
+  }
   if (r.image) releaseCanvas(r.image.canvas);
   cornerEditor.clear();
 }
@@ -844,6 +989,18 @@ function bindEvents() {
     if (app.lastResult) return onCopyBoard(app.lastResult.solution, '答え');
     return undefined;
   });
+  onClick(el.btnHintNext, () => onNextHint());
+  onClick(el.btnHintPrev, () => onPrevHint());
+  onClick(el.btnSaveOverlay, () => onSaveOverlay());
+  for (const r of [el.answerModeAll, el.answerModeHint]) {
+    r.addEventListener('change', () => {
+      try {
+        onAnswerModeChange();
+      } catch (err) {
+        reportUnexpected(err);
+      }
+    });
+  }
 
   window.addEventListener('popstate', onPopState);
 
@@ -986,6 +1143,17 @@ function init() {
     resultTiming: 'result-timing',
     btnBack: 'btn-back',
     btnCopySolution: 'btn-copy-solution',
+    answerModeAll: 'answer-mode-all',
+    answerModeHint: 'answer-mode-hint',
+    hintPanel: 'hint-panel',
+    hintText: 'hint-text',
+    hintCount: 'hint-count',
+    btnHintNext: 'btn-hint-next',
+    btnHintPrev: 'btn-hint-prev',
+    overlayBox: 'overlay-box',
+    overlayCanvas: 'overlay-canvas',
+    overlayStatus: 'overlay-status',
+    btnSaveOverlay: 'btn-save-overlay',
   };
   for (const [key, id] of Object.entries(ids)) el[key] = byId(id);
 
@@ -1037,6 +1205,7 @@ function init() {
   el.debugPanel.hidden = !DEBUG;
   try {
     if (localStorage.getItem(READ_MODE_KEY) === 'all') el.readModeAll.checked = true;
+    if (localStorage.getItem(ANSWER_MODE_KEY) === 'hint') el.answerModeHint.checked = true;
   } catch {
     /* 既定のまま */
   }
@@ -1054,6 +1223,18 @@ function init() {
   el.bootMessage.hidden = true;
   showScreen('edit', { focus: false });
   window.__sudokuBooted = true;
+
+  // 新しいバージョンの公開や、古いファイルの混在を知らせる(失敗してもアプリは止めない)
+  try {
+    installUpdateCheck({
+      banner: byId('update-banner'),
+      text: byId('update-text'),
+      updateButton: byId('btn-update'),
+      closeButton: byId('btn-update-close'),
+    });
+  } catch (err) {
+    console.warn('更新の確認を準備できませんでした:', err);
+  }
 
   // 画像認識ライブラリは裏で読み込んでおく(失敗しても手入力はそのまま使える)
   setTimeout(() => {
